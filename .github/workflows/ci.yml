@@ -42,6 +42,8 @@ jobs:
           version: '0.12.8'
           enable-cache: false
       - name: Validate in isolated environments
+        env:
+          TOOLFRAME_LINT_IN_QUALITY: ${{ (github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main')) && '1' || '0' }}
         shell: bash
         run: |
           python dashboard/scripts/validate.py \
@@ -103,11 +105,23 @@ jobs:
           version=$(python -c 'import json; print(json.load(open("validated/evidence/validation.json"))["version"])')
           "$runtime/bin/python" -I "$GITHUB_WORKSPACE/scripts/smoke_wheel.py" "$version" \
             | tee "$RUNNER_TEMP/wheel-smoke.json"
-      - name: Save the installed dashboard smoke result
+      - name: Exercise worker replacement against the installed dashboard
+        working-directory: ${{ runner.temp }}
+        shell: bash
+        run: |
+          runtime="$RUNNER_TEMP/runtime"
+          uv pip install --python "$runtime/bin/python" --no-sources --strict \
+            --group "$GITHUB_WORKSPACE/pyproject.toml:dev"
+          "$runtime/bin/python" -I -m pytest -q -c "$GITHUB_WORKSPACE/pyproject.toml" \
+            "$GITHUB_WORKSPACE/tests/test_dashboard.py::test_real_streamlit_server_is_owned_by_fresh_worker_process" \
+            --junitxml="$RUNNER_TEMP/worker-lifecycle.xml"
+      - name: Save the installed dashboard smoke and worker results
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: dashboard-validation-macos-15-${{ github.sha }}
-          path: ${{ runner.temp }}/wheel-smoke.json
+          path: |
+            ${{ runner.temp }}/wheel-smoke.json
+            ${{ runner.temp }}/worker-lifecycle.xml
           if-no-files-found: error
           retention-days: 14
 
