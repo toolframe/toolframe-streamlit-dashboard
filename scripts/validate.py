@@ -172,17 +172,18 @@ def main():
             wheel,
         )
         execute("uv", "pip", "check", "--python", checks_python)
-        execute(
-            checks_python,
-            "-I",
-            "-m",
-            "ruff",
-            "check",
-            "src",
-            "tests",
-            "scripts",
-            cwd=project,
-        )
+        if os.environ.get("TOOLFRAME_LINT_IN_QUALITY") != "1":
+            execute(
+                checks_python,
+                "-I",
+                "-m",
+                "ruff",
+                "check",
+                "src",
+                "tests",
+                "scripts",
+                cwd=project,
+            )
         execute(
             checks_python,
             "-I",
