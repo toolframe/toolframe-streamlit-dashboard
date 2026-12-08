@@ -1,9 +1,12 @@
 # CI and package publishing
 
 `Python CI` runs on pull requests, pushes to `main`, manual dispatches and
-calls from the publishing workflow. It uses Python **3.14.7** and uv **0.12.8** on
-`ubuntu-24.04` and `macos-15`. Actions are pinned to full commit IDs. Default
-permissions are `contents: read`; checkout credentials are not persisted.
+calls from the publishing workflow. Ubuntu 24.04 builds the dashboard and pinned
+SDK once, runs the full suite including Streamlit AppTest and checks the package
+metadata. The macOS 15 job installs those exact wheels with its native runtime
+dependencies, verifies imports and loads the dashboard entry point and bundled
+assets. Both jobs use Python **3.14.7** and uv **0.12.8**. Actions use full
+commit pins and read-only checkout permissions.
 The reusable CI has no concurrency group that could cancel its publishing caller.
 
 ## Run the same checks locally
@@ -75,8 +78,7 @@ Trusted Publisher bindings, version tags and consumer installation checks.
 
 ## Validation limits
 
-Local verification exercises the dashboard package on the local macOS architecture.
-The configured Ubuntu/macOS matrix still needs an actual GitHub Actions run.
+Local verification exercises the dashboard package on the host architecture.
 Package tests do not establish support for the full Toolframe application on
 Linux, Windows or physical Intel hardware. OIDC upload, GitHub environment rules,
 remote dependency checkout and browser behavior in the complete application are
