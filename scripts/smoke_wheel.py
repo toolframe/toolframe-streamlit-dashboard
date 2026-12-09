@@ -10,6 +10,8 @@ def main():
     distribution = metadata.distribution("toolframe-streamlit-dashboard")
     if distribution.version != sys.argv[1]:
         raise RuntimeError("Installed version differs from pyproject.toml")
+    if metadata.version("toolframe-sdk") != sys.argv[2]:
+        raise RuntimeError("Installed SDK differs from the PyPI selection")
     modules = (
         "toolframe_streamlit_dashboard",
         "toolframe_streamlit_dashboard.plugin",

@@ -25,9 +25,6 @@ streamlit-dashboard = "toolframe_streamlit_dashboard.plugin:plugin"
 [dependency-groups]
 dev = ["pytest>=8,<10", "pytest-asyncio>=1,<2", "ruff>=0.12,<1", "httpx>=0.28,<1", "hatchling>=1.27,<2"]
 
-[tool.uv.sources]
-toolframe-sdk = { path = "../toolframe-sdk", editable = true }
-
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 asyncio_mode = "auto"

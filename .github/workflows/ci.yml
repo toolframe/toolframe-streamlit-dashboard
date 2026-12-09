@@ -23,15 +23,6 @@ jobs:
           ref: ${{ github.sha }}
           path: dashboard
           persist-credentials: false
-      - name: Check out the pinned SDK
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          # github.repository_owner is the base repository owner for fork PRs.
-          repository: ${{ vars.TOOLFRAME_REPOSITORY_OWNER || github.repository_owner }}/toolframe-sdk
-          token: ${{ secrets.TOOLFRAME_READ_TOKEN || github.token }}
-          ref: 539ced4dbdf9e303ec0f0205a35d65287a480b2a
-          path: dependencies/toolframe-sdk
-          persist-credentials: false
       - name: Set up Python
         uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
         with:
@@ -47,7 +38,6 @@ jobs:
         shell: bash
         run: |
           python dashboard/scripts/validate.py \
-            --sdk-source "$GITHUB_WORKSPACE/dependencies/toolframe-sdk" \
             --output-dir "$RUNNER_TEMP/dashboard-artifacts"
       - name: Save validated distributions
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
@@ -65,7 +55,7 @@ jobs:
             ${{ runner.temp }}/dashboard-artifacts/pytest.xml
             ${{ runner.temp }}/dashboard-artifacts/validation.json
             ${{ runner.temp }}/dashboard-artifacts/installed.txt
-            ${{ runner.temp }}/dashboard-artifacts/dependency-wheels/*.whl
+            ${{ runner.temp }}/dashboard-artifacts/sdk-selection/
           if-no-files-found: warn
           retention-days: 14
 
@@ -99,11 +89,18 @@ jobs:
         run: |
           runtime="$RUNNER_TEMP/runtime"
           uv venv --python 3.14.7 "$runtime"
+          shopt -s nullglob
+          wheels=(validated/dist/*.whl)
+          test "${#wheels[@]}" = 1
+          python -I "$GITHUB_WORKSPACE/scripts/pypi_selection.py" verify \
+            --directory validated/evidence/sdk-selection --candidate-wheel "${wheels[0]}" \
+            --wheel-constraints "$RUNNER_TEMP/selected-wheels.txt"
           uv pip install --python "$runtime/bin/python" --no-sources --strict \
-            validated/evidence/dependency-wheels/toolframe_sdk-*.whl validated/dist/*.whl
+            --constraint "$RUNNER_TEMP/selected-wheels.txt" "${wheels[0]}"
           uv pip check --python "$runtime/bin/python"
           version=$(python -c 'import json; print(json.load(open("validated/evidence/validation.json"))["version"])')
-          "$runtime/bin/python" -I "$GITHUB_WORKSPACE/scripts/smoke_wheel.py" "$version" \
+          sdk=$(python -c 'import json; print(json.load(open("validated/evidence/sdk-selection/selection.json"))["packages"]["toolframe-sdk"]["version"])')
+          "$runtime/bin/python" -I "$GITHUB_WORKSPACE/scripts/smoke_wheel.py" "$version" "$sdk" \
             | tee "$RUNNER_TEMP/wheel-smoke.json"
       - name: Exercise worker replacement against the installed dashboard
         working-directory: ${{ runner.temp }}
@@ -111,7 +108,7 @@ jobs:
         run: |
           runtime="$RUNNER_TEMP/runtime"
           uv pip install --python "$runtime/bin/python" --no-sources --strict \
-            --group "$GITHUB_WORKSPACE/pyproject.toml:dev"
+            --constraint "$RUNNER_TEMP/selected-wheels.txt" --group "$GITHUB_WORKSPACE/pyproject.toml:dev"
           "$runtime/bin/python" -I -m pytest -q -c "$GITHUB_WORKSPACE/pyproject.toml" \
             "$GITHUB_WORKSPACE/tests/test_dashboard.py::test_real_streamlit_server_is_owned_by_fresh_worker_process" \
             --junitxml="$RUNNER_TEMP/worker-lifecycle.xml"
@@ -130,3 +127,4 @@ jobs:
     uses: ./.github/workflows/compatibility.yml
     with:
       wheel-artifact: dashboard-distributions-ubuntu-24.04-${{ github.sha }}
+      sdk-artifact: dashboard-validation-ubuntu-24.04-${{ github.sha }}

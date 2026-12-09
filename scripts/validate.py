@@ -2,7 +2,6 @@
 
 import argparse
 import hashlib
-import io
 import json
 import os
 import platform
@@ -16,7 +15,6 @@ import tomllib
 import zipfile
 from pathlib import Path
 
-SDK_REVISION = "539ced4dbdf9e303ec0f0205a35d65287a480b2a"
 ROOT = Path(__file__).resolve().parents[1]
 
 
@@ -66,9 +64,6 @@ def check_licenses(source, wheel, sdist):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
-        "--sdk-source", type=Path, default=ROOT.parent / "toolframe-sdk"
-    )
-    parser.add_argument(
         "--output-dir",
         type=Path,
         help="An empty directory for verified artifacts/reports",
@@ -76,7 +71,6 @@ def main():
     args = parser.parse_args()
     if sys.version_info[:2] != (3, 14):
         parser.error("Run with Python 3.14 (CI uses 3.14.7)")
-    sdk_source = args.sdk_source.resolve()
     output = (
         args.output_dir.resolve()
         if args.output_dir
@@ -89,11 +83,9 @@ def main():
     with tempfile.TemporaryDirectory(prefix="dashboard-ci-") as temporary:
         work = Path(temporary)
         project = work / "dashboard"
-        sdk = work / "sdk"
-        wheelhouse = work / "wheelhouse"
         dist = work / "dist"
         empty_cwd = work / "run-cwd"
-        for directory in (project, sdk, wheelhouse, dist, empty_cwd):
+        for directory in (project, dist, empty_cwd):
             directory.mkdir()
         env = os.environ.copy()
         for key in (
@@ -114,12 +106,6 @@ def main():
             STREAMLIT_BROWSER_GATHER_USAGE_STATS="false",
         )
         copy_working_tree(project)
-        # Read exactly the pinned commit, even if a sibling checkout is dirty/newer.
-        archive = subprocess.check_output(
-            ["git", "archive", "--format=tar", SDK_REVISION], cwd=sdk_source
-        )
-        with tarfile.open(fileobj=io.BytesIO(archive)) as source_archive:
-            source_archive.extractall(sdk, filter="data")
 
         def execute(*command, cwd=work, capture=False):
             return run(*command, cwd=cwd, env=env, capture=capture)
@@ -133,27 +119,47 @@ def main():
             "uv",
             "build",
             "--no-sources",
-            "--wheel",
-            "--python",
-            sys.executable,
-            "--out-dir",
-            wheelhouse,
-            sdk,
-        )
-        execute(
-            "uv",
-            "build",
-            "--no-sources",
             "--python",
             sys.executable,
             "--out-dir",
             dist,
             project,
         )
-        (sdk_wheel,) = wheelhouse.glob("*.whl")
         (wheel,) = dist.glob("*.whl")
         (sdist,) = dist.glob("*.tar.gz")
         check_licenses(project, wheel, sdist)
+        selection = output / "sdk-selection"
+        execute(
+            sys.executable,
+            "-I",
+            project / "scripts/pypi_selection.py",
+            "resolve",
+            "--candidate-wheel",
+            wheel,
+            "--output",
+            selection,
+        )
+        constraints = work / "selected-wheels.txt"
+        execute(
+            sys.executable,
+            "-I",
+            project / "scripts/pypi_selection.py",
+            "verify",
+            "--directory",
+            selection,
+            "--candidate-wheel",
+            wheel,
+            "--wheel-constraints",
+            constraints,
+        )
+        env["UV_CONSTRAINT"] = str(constraints)
+        wheel_urls = dict(
+            line.split(" @ ", 1) for line in constraints.read_text().splitlines()
+        )
+        sdk_wheel = Path.from_uri(wheel_urls["toolframe-sdk"])
+        sdk = json.loads((selection / "selection.json").read_text())["packages"][
+            "toolframe-sdk"
+        ]
 
         checks = work / "checks-env"
         execute("uv", "venv", "--python", sys.executable, checks)
@@ -212,6 +218,7 @@ def main():
             "-I",
             project / "scripts" / "smoke_wheel.py",
             version,
+            sdk["version"],
             cwd=empty_cwd,
             capture=True,
         )
@@ -225,7 +232,7 @@ def main():
                 "git", "rev-parse", "HEAD", cwd=ROOT, capture=True
             ),
             "working_tree": execute("git", "status", "--short", cwd=ROOT, capture=True),
-            "sdk_revision": SDK_REVISION,
+            "sdk": sdk,
             "python": sys.version,
             "platform": platform.platform(),
             "uv": uv_version,
@@ -240,8 +247,6 @@ def main():
         (output / "dist").mkdir()
         for path in (wheel, sdist):
             shutil.copy2(path, output / "dist" / path.name)
-        (output / "dependency-wheels").mkdir()
-        shutil.copy2(sdk_wheel, output / "dependency-wheels" / sdk_wheel.name)
     print(f"Validation passed. Verified artifacts and reports: {output}", flush=True)
 
 
