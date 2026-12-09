@@ -7,8 +7,8 @@ service. A matching local wheel can be inspected and used without a running
 application or enabled Dashboard:
 
 ```sh
-toolframe --home APP template show toolframe-streamlit-dashboard/notes --from wheel:/path/to/toolframe_streamlit_dashboard-0.5.2-py3-none-any.whl --json
-toolframe --home APP plugin new notes --from wheel:/path/to/toolframe_streamlit_dashboard-0.5.2-py3-none-any.whl --template toolframe-streamlit-dashboard/notes
+toolframe --home APP template show toolframe-streamlit-dashboard/notes --from wheel:/path/to/toolframe_streamlit_dashboard-0.5.3-py3-none-any.whl --json
+toolframe --home APP plugin new notes --from wheel:/path/to/toolframe_streamlit_dashboard-0.5.3-py3-none-any.whl --template toolframe-streamlit-dashboard/notes
 ```
 
 The template includes managed SQL Notes, a Streamlit page, a read-only MCP resource
