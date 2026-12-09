@@ -153,7 +153,10 @@ def main():
             constraints,
         )
         env["UV_CONSTRAINT"] = str(constraints)
-        (sdk_wheel,) = (selection / "wheels").glob("toolframe_sdk-*.whl")
+        wheel_urls = dict(
+            line.split(" @ ", 1) for line in constraints.read_text().splitlines()
+        )
+        sdk_wheel = Path.from_uri(wheel_urls["toolframe-sdk"])
         sdk = json.loads((selection / "selection.json").read_text())["packages"][
             "toolframe-sdk"
         ]
