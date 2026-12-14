@@ -13,6 +13,8 @@
 Publish plugin pages and manage a Toolframe application in one Streamlit dashboard.
 Business plugins supply pages; Core supplies trusted access and service calls.
 
+[Toolframe Docs](https://toolframe.github.io/toolframe-docs/) · [Add a Dashboard page](https://toolframe.github.io/toolframe-docs/plugins/streamlit-dashboard/)
+
 ## Quick start
 
 In a running [Toolframe application](https://github.com/toolframe/toolframe-core#readme):
